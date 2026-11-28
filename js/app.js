@@ -27,12 +27,14 @@ import {
   formatPct,
   formatStat,
   formatTime,
+  formatYards,
   gameCsv,
   gamesForTeam,
   halfName,
   halfShort,
   isConversion,
   leaderboard,
+  linkedPassAlreadyCounted,
   needsYards,
   playLine,
   loadData,
@@ -294,7 +296,7 @@ function render() {
   document.body.classList.toggle("sheet-open", Boolean(ui.sheet));
   if (focusSheet) {
     focusSheet = false;
-    const field = ui.sheet?.type === "yards" || ui.sheet?.type === "conversion"
+    const field = ui.sheet?.type === "yards" || ui.sheet?.type === "conversion" || ui.sheet?.type === "reception"
       ? app.querySelector(".sheet")
       : app.querySelector(".sheet input, .sheet select, .sheet");
     field?.focus();
@@ -756,6 +758,12 @@ function renderSheet() {
     const stat = STAT_BUTTONS.find((button) => button.type === sheet.stat);
     title = `${stat?.name || "Conv"} · ${player ? playerName(player) : "Player"}`;
     body = renderConversionForm(team, player, stat);
+  } else if (sheet.type === "reception") {
+    const team = currentTeam(data);
+    const player = team.players.find((item) => item.id === sheet.playerId);
+    const stat = STAT_BUTTONS.find((button) => button.type === sheet.stat);
+    title = `Passer · ${player ? playerName(player) : "Catch"}`;
+    body = renderReceptionForm(team, player, stat, sheet.yards);
   } else if (sheet.type === "edit") {
     title = "Edit event";
     body = renderEditForm();
@@ -835,6 +843,19 @@ function renderConversionForm(team, scorer, stat) {
     <button type="button" class="text-danger" data-action="close-sheet">Cancel</button>`;
 }
 
+function renderReceptionForm(team, receiver, stat, yards) {
+  const choices = sortPlayers(team.players).filter((player) => player.id !== receiver?.id);
+  const kind = stat?.type === "rec_td" ? "Rec TD" : "Rec";
+  return `<p class="lede">${esc(kind)} ${esc(formatYards(yards))}. Who threw it? The passer gets a completion${stat?.type === "rec_td" ? " and a passing touchdown" : ""}, same yards. The score does not go up again.</p>
+    <div class="conv-list">
+      ${choices.map((player) => `<button type="button" data-action="rec-passer" data-id="${esc(player.id)}" aria-label="Passer ${esc(playerName(player))}">
+        <b>${esc(normNumber(player.number) || "—")}</b><span>${esc(playerName(player))}</span>
+      </button>`).join("")}
+    </div>
+    <button type="button" class="secondary block conv-run" data-action="rec-unknown">Unknown</button>
+    <button type="button" class="text-danger" data-action="close-sheet">Cancel</button>`;
+}
+
 function renderYardsForm(stat) {
   return `<p class="lede">${esc(stat?.name || "Play")}. Tap a gain, 0 to skip, or type a number.</p>
     <div class="yard-grid" role="group" aria-label="Yard presets">
@@ -850,6 +871,15 @@ function renderYardsForm(stat) {
         <button type="submit" class="primary">Add yards</button>
       </div>
     </form>`;
+}
+
+function renderEditReceiverPass(edit) {
+  const team = currentTeam(data);
+  const options = sortPlayers(team.players)
+    .filter((player) => player.id !== edit.playerId)
+    .map((player) => `<option value="${esc(player.id)}"${player.id === edit.passerId ? " selected" : ""}>${esc(playerAria(player))}</option>`)
+    .join("");
+  return `<label class="field"><span>Passer</span><select id="edit-passer"><option value=""${!edit.passerId ? " selected" : ""}>Unknown</option>${options}</select></label>`;
 }
 
 function renderEditConversion(edit) {
@@ -881,6 +911,7 @@ function renderEditForm() {
     ${opponent ? "" : `<label class="field"><span>Player</span><select id="edit-player">${options}</select></label>`}
     ${needsYards(edit.type) || edit.type === "comp" || edit.type === "pass_td" ? `<label class="field"><span>${edit.type === "comp" || edit.type === "pass_td" ? "Passing yards" : "Yards"} <em>${edit.type === "comp" || edit.type === "pass_td" ? "optional" : ""}</em></span><input id="edit-yards" name="yards" inputmode="text" enterkeyhint="done" autocomplete="off" value="${esc(edit.yards ?? "")}" placeholder="12 or -3"></label>` : ""}
     ${isConversion(edit.type) ? renderEditConversion(edit) : ""}
+    ${(edit.type === "rec" || edit.type === "rec_td") ? renderEditReceiverPass(edit) : ""}
     <div class="halves edit-quarters" role="group" aria-label="Half">
       ${HALVES.map((half) => `<button type="button" data-action="edit-half" data-half="${half.id}" aria-label="${esc(half.label)}" aria-pressed="${edit.half === half.id ? "true" : "false"}" class="${edit.half === half.id ? "is-on" : ""}">${esc(half.short)}</button>`).join("")}
     </div>
@@ -1167,15 +1198,33 @@ function openConversion(type, player) {
   render();
 }
 
-function commitStat(type, player, yards, conv) {
+function openReception(type, player, yards) {
+  ui.pendingStat = null;
+  if (player) ui.selectedPlayerId = player.id;
+  ui.sheet = { type: "reception", stat: type, playerId: player?.id || "", yards: Number(yards) || 0 };
+  focusSheet = true;
+  render();
+}
+
+function commitStat(type, player, yards, extra) {
   const game = currentGame(data);
   const spec = STAT_BUTTONS.find((button) => button.type === type);
   if (!game || !spec) return;
+  if ((type === "comp" || type === "pass_td") && player && linkedPassAlreadyCounted(game, type, player.id)) {
+    ui.pendingStat = null;
+    ui.sheet = null;
+    toast(type === "pass_td" ? "That passing touchdown is already on the catch." : "That completion is already on the catch.");
+    return;
+  }
   if (needsYards(type) && yards == null) {
     openYards(type, player);
     return;
   }
-  if (isConversion(type) && !conv?.convMode) {
+  if ((type === "rec" || type === "rec_td") && !extra?.passResolved) {
+    openReception(type, player, yards);
+    return;
+  }
+  if (isConversion(type) && !extra?.convMode) {
     openConversion(type, player);
     return;
   }
@@ -1184,8 +1233,8 @@ function commitStat(type, player, yards, conv) {
     player: spec.opponent ? null : player,
     half: game.half,
     yards,
-    convMode: conv?.convMode,
-    passer: conv?.passer,
+    convMode: extra?.convMode,
+    passer: extra?.passer,
   });
   if (!event) {
     toast("Use a whole number of yards from -99 to 99.");
@@ -1674,7 +1723,7 @@ function onClick(event) {
       case "show-events": ui.sheet = { type: "events" }; focusSheet = true; render(); break;
       case "edit-event": openEdit(id); break;
       case "delete-event": askDeleteEvent(id); break;
-      case "edit-type": syncEditFields(); ui.edit.type = el.dataset.stat; if (!needsYards(ui.edit.type) && ui.edit.type !== "comp" && ui.edit.type !== "pass_td") ui.edit.yards = ""; if (!isConversion(ui.edit.type)) { ui.edit.convMode = ""; ui.edit.passerId = ""; } render(); break;
+      case "edit-type": syncEditFields(); ui.edit.type = el.dataset.stat; if (!needsYards(ui.edit.type) && ui.edit.type !== "comp" && ui.edit.type !== "pass_td") ui.edit.yards = ""; if (!isConversion(ui.edit.type)) ui.edit.convMode = ""; if (ui.edit.type !== "rec" && ui.edit.type !== "rec_td" && !isConversion(ui.edit.type)) ui.edit.passerId = ""; render(); break;
       case "edit-conv": syncEditFields(); ui.edit.convMode = ui.edit.convMode === el.dataset.mode ? "" : el.dataset.mode; render(); break;
       case "conv-run":
       case "conv-passer": {
@@ -1684,6 +1733,16 @@ function onClick(event) {
         const scorer = team.players.find((item) => item.id === sheet.playerId);
         const passer = el.dataset.action === "conv-passer" ? team.players.find((item) => item.id === el.dataset.id) : null;
         commitStat(sheet.stat, scorer, null, { convMode: passer ? "pass" : "run", passer });
+        break;
+      }
+      case "rec-unknown":
+      case "rec-passer": {
+        const sheet = ui.sheet;
+        if (sheet?.type !== "reception") break;
+        const team = currentTeam(data);
+        const receiver = team.players.find((item) => item.id === sheet.playerId);
+        const passer = el.dataset.action === "rec-passer" ? team.players.find((item) => item.id === el.dataset.id) : null;
+        commitStat(sheet.stat, receiver, sheet.yards, { passResolved: true, passer });
         break;
       }
       case "yard-preset": {

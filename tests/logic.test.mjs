@@ -23,6 +23,7 @@ import {
   formatYards,
   gameCsv,
   leaderboard,
+  linkedPassAlreadyCounted,
   loadData,
   normalizeData,
   parseBackup,
@@ -415,6 +416,52 @@ test("a conversion credits 5 or 10 yards once and undo removes the passer too", 
   const passing = leaderboard(season.players).find((board) => board.label === "Passing yards");
   assert.equal(passing.rows[0].name, "Ethan");
   assert.equal(passing.rows[0].value, "5");
+});
+
+test("a catch credits the passer with the completion and the same yards, once", () => {
+  const data = defaultData();
+  const team = data.teams[0];
+  const { game } = createGame(data, team.id, { opponent: "Rivals", date: "2026-09-12", homeAway: "home", location: "" });
+  const cal = player(data, "p_cal");
+  const ethan = player(data, "p_ethan");
+  addEvent(game, { type: "rec", player: cal, half: "H1", yards: 12, passer: ethan });
+  addEvent(game, { type: "rec_td", player: cal, half: "H2", yards: 25, passer: ethan });
+  let box = boxScore(game, team);
+  assert.equal(box.score.total.us, 6);
+  const receiver = box.players.find((row) => row.name === "Cal");
+  const passer = box.players.find((row) => row.name === "Ethan");
+  assert.equal(receiver.rec, 1);
+  assert.equal(receiver.recTd, 1);
+  assert.equal(receiver.recYds, 37);
+  assert.equal(receiver.pts, 6);
+  assert.equal(passer.comp, 2);
+  assert.equal(passer.passTd, 1);
+  assert.equal(passer.passYds, 37);
+  assert.equal(passer.pts, 0);
+  assert.equal(passer.att, 2);
+  assert.equal(playLine(game.events[0], team), "Cal Rec +12 yds from Ethan (comp, +12 pass yds)");
+  assert.equal(playLine(game.events[1], team), "Cal Rec TD +25 yds from Ethan (Pass TD, +25 pass yds)");
+  assert.equal(linkedPassAlreadyCounted(game, "pass_td", ethan.id), true);
+  assert.equal(linkedPassAlreadyCounted(game, "comp", ethan.id), true);
+  assert.equal(undoLast(game).type, "rec_td");
+  box = boxScore(game, team);
+  assert.equal(box.score.total.us, 0);
+  assert.equal(box.players.find((row) => row.name === "Ethan").comp, 1);
+  assert.equal(box.players.find((row) => row.name === "Ethan").passTd, 0);
+  assert.equal(box.players.find((row) => row.name === "Ethan").passYds, 12);
+  assert.equal(box.players.find((row) => row.name === "Cal").recTd, 0);
+  addEvent(game, { type: "rec", player: cal, half: "H1", yards: 5 });
+  box = boxScore(game, team);
+  assert.equal(box.players.find((row) => row.name === "Ethan").comp, 1);
+  assert.equal(playLine(game.events.at(-1), team), "Cal Rec +5 yds");
+  const loaded = normalizeData(JSON.parse(JSON.stringify(data)));
+  const kept = boxScore(loaded.games[0], loaded.teams[0]);
+  assert.equal(kept.players.find((row) => row.name === "Ethan").passYds, 12);
+  assert.equal(kept.players.find((row) => row.name === "Cal").recYds, 17);
+  assert.equal(kept.score.total.us, 0);
+  const season = seasonForTeam(loaded, loaded.teams[0]);
+  assert.equal(season.players.find((row) => row.name === "Ethan").gp, 1);
+  assert.equal(leaderboard(season.players).find((board) => board.label === "Passing yards").rows[0].value, "12");
 });
 
 test("the sideline clock pauses without jumping ahead of the saved elapsed time", () => {

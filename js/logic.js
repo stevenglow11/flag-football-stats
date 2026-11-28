@@ -167,6 +167,25 @@ export function formatYards(yards) {
   return `${n > 0 ? "+" : n < 0 ? "" : "+"}${n} yds`;
 }
 
+export function signedYards(yards) {
+  const n = Number.isFinite(Number(yards)) ? Math.round(Number(yards)) : 0;
+  return `${n > 0 ? "+" : n < 0 ? "" : "+"}${n}`;
+}
+
+export function linksPasser(event) {
+  if (!event?.passerId || event.passerId === event.playerId) return false;
+  if (event.convMode === "pass" && isConversion(event.type)) return true;
+  return event.type === "rec" || event.type === "rec_td";
+}
+
+export function linkedPassAlreadyCounted(game, type, playerId) {
+  const last = game?.events?.[game.events.length - 1];
+  if (!last || !playerId || last.passerId !== playerId) return false;
+  if (type === "comp" && (last.type === "rec" || last.type === "rec_td")) return true;
+  if (type === "pass_td" && last.type === "rec_td") return true;
+  return false;
+}
+
 export function uid(prefix) {
   const rnd = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
   return `${prefix}_${rnd}`;
@@ -302,6 +321,11 @@ export function applyEvent(line, event, role = "player") {
   if (!line || !event) return;
   if (role === "passer") {
     if (event.convMode === "pass" && isConversion(event.type)) line.passYds += conversionYards(event.type);
+    else if (event.type === "rec" || event.type === "rec_td") {
+      line.comp += 1;
+      line.passYds += Number(event.yards) || 0;
+      if (event.type === "rec_td") line.passTd += 1;
+    }
     return;
   }
   const field = EVENT_FIELD[event.type];
@@ -421,6 +445,14 @@ function conversionName(type) {
   return type === "conv2" ? "2-Pt Conv" : "1-Pt Conv";
 }
 
+function receptionPassLabel(event) {
+  const signed = signedYards(event.yards);
+  const kind = event.type === "rec_td" ? "Rec TD" : "Rec";
+  const passBit = event.type === "rec_td" ? "Pass TD" : "comp";
+  const passer = event.passerName || "Passer";
+  return `${kind} ${signed} yds from ${passer} (${passBit}, ${signed} pass yds)`;
+}
+
 export function eventLabel(event) {
   if (isConversion(event?.type) && event.convMode === "pass") {
     const yds = conversionYards(event.type);
@@ -430,6 +462,7 @@ export function eventLabel(event) {
     const yds = conversionYards(event.type);
     return `${conversionName(event.type)} run (+${yds} rush yds)`;
   }
+  if ((event?.type === "rec" || event?.type === "rec_td") && event.passerId) return receptionPassLabel(event);
   if (needsYards(event?.type)) return `${SHORT_STAT[event.type]} ${formatYards(event.yards)}`;
   return STAT_BUTTONS.find((button) => button.type === event?.type)?.aria || "Event";
 }
@@ -443,6 +476,12 @@ export function playLine(event, team) {
   if (isConversion(event?.type) && event.convMode === "run") {
     const yds = conversionYards(event.type);
     return `${who} ${conversionName(event.type)} run (+${yds} rush yds)`;
+  }
+  if ((event?.type === "rec" || event?.type === "rec_td") && event.passerId) {
+    const signed = signedYards(event.yards);
+    const kind = event.type === "rec_td" ? "Rec TD" : "Rec";
+    const passBit = event.type === "rec_td" ? "Pass TD" : "comp";
+    return `${who} ${kind} ${signed} yds from ${passerWho(event, team)} (${passBit}, ${signed} pass yds)`;
   }
   if (needsYards(event?.type)) return `${who} ${SHORT_STAT[event.type]} ${formatYards(event.yards)}`;
   return `${who} ${eventLabel(event)}`;
@@ -756,7 +795,13 @@ function conversionFields(type, player, convMode, passer, yards) {
   if (needsYards(type)) {
     const clean = sanitizeYards(yards);
     if (clean == null) return { error: true };
-    return { ...empty, yards: clean };
+    const base = { ...empty, yards: clean };
+    if ((type === "rec" || type === "rec_td") && passer?.id && passer.id !== player?.id) {
+      base.passerId = passer.id;
+      base.passerName = playerName(passer);
+      base.passerNumber = normNumber(passer.number);
+    }
+    return base;
   }
   if (type === "comp" || type === "pass_td") {
     if (yards == null || yards === "") return empty;
@@ -808,6 +853,17 @@ export function updateEvent(game, team, eventId, patch) {
       nextYards = sanitizeYards(raw);
       if (nextYards == null) return { error: "Use a whole number of yards from -99 to 99." };
     }
+    if (nextType === "rec" || nextType === "rec_td") {
+      const nextPasserId = patch.passerId !== undefined ? patch.passerId : event.passerId;
+      if (nextPasserId) {
+        const passer = team.players.find((item) => item.id === nextPasserId);
+        if (passer && passer.id !== player.id) {
+          passerId = passer.id;
+          passerName = playerName(passer);
+          passerNumber = normNumber(passer.number);
+        }
+      }
+    }
   } else if (isConversion(nextType)) {
     const mode = patch.convMode !== undefined ? patch.convMode : event.convMode;
     if (mode === "run") {
@@ -857,6 +913,13 @@ function creditEvent(rows, team, event, seen) {
   applyEvent(row, event);
   if (seen) seen.add(event.playerId);
   if (event.convMode === "pass" && event.passerId && event.passerId !== event.playerId) {
+    const passer = ensureStatRow(rows, team, event.passerId, {
+      playerName: event.passerName,
+      playerNumber: event.passerNumber,
+    });
+    applyEvent(passer, event, "passer");
+    if (seen) seen.add(event.passerId);
+  } else if ((event.type === "rec" || event.type === "rec_td") && event.passerId && event.passerId !== event.playerId) {
     const passer = ensureStatRow(rows, team, event.passerId, {
       playerName: event.passerName,
       playerNumber: event.passerNumber,
@@ -1004,8 +1067,16 @@ function normalizeEvent(event) {
   let passerId = null;
   let passerName = "";
   let passerNumber = "";
-  if (needsYards(type)) yards = sanitizeYards(event.yards) ?? 0;
-  else if ((type === "comp" || type === "pass_td") && event.yards != null && event.yards !== "") yards = sanitizeYards(event.yards) ?? 0;
+  if (needsYards(type)) {
+    yards = sanitizeYards(event.yards) ?? 0;
+    if (type === "rec" || type === "rec_td") {
+      passerId = clip(event.passerId, 80) || null;
+      if (passerId && passerId !== playerId) {
+        passerName = clip(event.passerName, 80);
+        passerNumber = normNumber(event.passerNumber);
+      } else passerId = null;
+    }
+  } else if ((type === "comp" || type === "pass_td") && event.yards != null && event.yards !== "") yards = sanitizeYards(event.yards) ?? 0;
   else if (isConversion(type) && event.convMode === "run") {
     convMode = "run";
     yards = conversionYards(type);

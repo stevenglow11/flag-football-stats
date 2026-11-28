@@ -146,17 +146,21 @@ async function main() {
     await page.locator(".sheet").getByRole("button", { name: "Start game", exact: true }).click();
     await page.getByTestId("score-us").waitFor();
 
-    await player("Number 7, Keegan").click();
-    await stat("Passing touchdown").click();
-    assert.equal((await page.getByTestId("score-us").innerText()).trim(), "0");
     await player("No number, Ethan").click();
     await stat("Receiving touchdown").click();
     await page.getByRole("dialog", { name: "Yards · Ethan" }).waitFor();
     assert.equal(await page.locator("[data-testid=score-us]").evaluate((node) => node.textContent.trim()), "0");
     await page.locator("#custom-yards").fill("12");
     await page.getByRole("button", { name: "Add yards", exact: true }).click();
+    await page.getByRole("dialog", { name: "Passer · Ethan" }).waitFor();
+    assert.equal(await page.locator("[data-testid=score-us]").evaluate((node) => node.textContent.trim()), "0");
+    await page.getByRole("button", { name: "Passer Keegan", exact: true }).click();
     assert.equal((await page.getByTestId("score-us").innerText()).trim(), "6");
-    assert.match(await page.getByTestId("feed").innerText(), /Ethan Rec TD \+12 yds/);
+    assert.match(await page.getByTestId("feed").innerText(), /Ethan Rec TD \+12 yds from Keegan \(Pass TD, \+12 pass yds\)/);
+    await player("Number 7, Keegan").click();
+    await stat("Passing touchdown").click();
+    await page.getByRole("status").filter({ hasText: "already on the catch" }).waitFor();
+    assert.equal((await page.getByTestId("score-us").innerText()).trim(), "6");
     await stat("Opponent touchdown").click();
     assert.equal((await page.getByTestId("score-them").innerText()).trim(), "6");
     await page.getByRole("button", { name: "2nd Half", exact: true }).click();
@@ -200,6 +204,8 @@ async function main() {
     assert.match(halves, /Them 6 0 6/);
     const cell = async (name, key) => (await page.locator(`[data-testid="box-table"] [data-player="${name}"] [data-stat="${key}"]`).innerText()).trim();
     assert.equal(await cell("Keegan", "passTd"), "1");
+    assert.equal(await cell("Keegan", "comp"), "1");
+    assert.equal(await cell("Keegan", "passYds"), "12");
     assert.equal(await cell("Keegan", "td"), "0");
     assert.equal(await cell("Keegan", "pts"), "0");
     assert.equal(await cell("Ethan", "recTd"), "1");
@@ -244,6 +250,9 @@ async function main() {
     assert.equal(brick.games[0].them, 6);
     assert.equal(JSON.stringify(sheet.gas.rows()).includes(PASS), false);
     assert.equal(brick.games[0].players.find((item) => item.name === "Keegan").stats.pts, "0");
+    assert.equal(brick.games[0].players.find((item) => item.name === "Keegan").stats.passTd, "1");
+    assert.equal(brick.games[0].players.find((item) => item.name === "Keegan").stats.passYds, "12");
+    assert.equal(brick.games[0].players.find((item) => item.name === "Keegan").stats.comp, "1");
     assert.equal(brick.games[0].players.find((item) => item.name === "Ethan").stats.pts, "6");
     assert.equal(brick.games[0].players.find((item) => item.name === "Ethan").stats.recYds, "12");
     assert.equal(brick.games[0].players.find((item) => item.name === "Cal").stats.rushYds, "15");

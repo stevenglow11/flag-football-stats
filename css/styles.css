@@ -494,16 +494,28 @@ input, select {
 .edit-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
 .yard-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0 4px; }
 .yard-grid button {
-  min-height: 64px;
-  border-radius: 14px;
+  min-height: 52px;
+  border-radius: 12px;
   border: 2px solid var(--ink);
   background: var(--green);
   color: var(--green-ink);
   font-weight: 800;
-  font-size: 22px;
+  font-size: 20px;
   font-variant-numeric: tabular-nums;
 }
-.yard-grid .yard-zero { background: var(--surface); color: var(--ink); }
+.yard-more { display: grid; grid-template-columns: 72px 1fr; gap: 8px; align-items: end; margin-top: 8px; }
+.yard-more .yard-zero {
+  min-height: 48px;
+  border-radius: 12px;
+  border: 2px solid var(--ink);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 20px;
+}
+.yard-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+.yard-form .field { margin: 0; }
+.yard-form .primary { min-height: 48px; min-width: 72px; }
 .conv-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-height: 42dvh; overflow: auto; }
 .conv-list button {
   min-height: 56px;

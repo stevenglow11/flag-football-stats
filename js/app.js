@@ -860,17 +860,17 @@ function renderYardsForm(stat) {
   return `<p class="lede">${esc(stat?.name || "Play")}. Tap a gain, 0 to skip, or type a number.</p>
     <div class="yard-grid" role="group" aria-label="Yard presets">
       ${YARD_PRESETS.map((yards) => `<button type="button" data-action="yard-preset" data-yards="${yards}" aria-label="+${yards} yards">+${yards}</button>`).join("")}
-      <button type="button" class="yard-zero" data-action="yard-preset" data-yards="0" aria-label="0 yards">0</button>
     </div>
-    <form data-draft-form="yards" novalidate>
-      <label class="field"><span>Other yards</span>
-        <input id="custom-yards" name="yards" inputmode="text" enterkeyhint="done" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="18 or -3">
-      </label>
-      <div class="sheet-actions">
-        <button type="button" class="secondary" data-action="close-sheet">Cancel</button>
-        <button type="submit" class="primary">Add yards</button>
-      </div>
-    </form>`;
+    <div class="yard-more">
+      <button type="button" class="yard-zero" data-action="yard-preset" data-yards="0" aria-label="0 yards">0</button>
+      <form class="yard-form" data-draft-form="yards" novalidate>
+        <label class="field"><span>Other</span>
+          <input id="custom-yards" name="yards" inputmode="text" enterkeyhint="done" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="18 or -3">
+        </label>
+        <button type="submit" class="primary">Add</button>
+      </form>
+    </div>
+    <button type="button" class="text-danger" data-action="close-sheet">Cancel</button>`;
 }
 
 function renderEditReceiverPass(edit) {

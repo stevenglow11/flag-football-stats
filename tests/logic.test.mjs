@@ -22,6 +22,7 @@ import {
   formatPct,
   formatYards,
   gameCsv,
+  YARD_PRESETS,
   leaderboard,
   linkedPassAlreadyCounted,
   loadData,
@@ -462,6 +463,10 @@ test("a catch credits the passer with the completion and the same yards, once", 
   const season = seasonForTeam(loaded, loaded.teams[0]);
   assert.equal(season.players.find((row) => row.name === "Ethan").gp, 1);
   assert.equal(leaderboard(season.players).find((board) => board.label === "Passing yards").rows[0].value, "12");
+});
+
+test("yard presets are 5 through 45 by fives", () => {
+  assert.deepEqual(YARD_PRESETS, [5, 10, 15, 20, 25, 30, 35, 40, 45]);
 });
 
 test("the sideline clock pauses without jumping ahead of the saved elapsed time", () => {

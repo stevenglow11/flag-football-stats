@@ -59,7 +59,7 @@ export const COUNTING_KEYS = Object.values(EVENT_FIELD);
 
 export const YARD_TYPES = new Set(["rush", "rush_td", "rec", "rec_td"]);
 
-export const YARD_PRESETS = [5, 10, 15, 20, 30];
+export const YARD_PRESETS = [5, 10, 15, 20, 25, 30, 35, 40, 45];
 
 const YARD_FIELD = {
   rush: "rushYds",

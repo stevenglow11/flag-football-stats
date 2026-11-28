@@ -151,7 +151,7 @@ async function main() {
     await page.getByRole("dialog", { name: "Yards · Ethan" }).waitFor();
     assert.equal(await page.locator("[data-testid=score-us]").evaluate((node) => node.textContent.trim()), "0");
     await page.locator("#custom-yards").fill("12");
-    await page.getByRole("button", { name: "Add yards", exact: true }).click();
+    await page.locator(".sheet").getByRole("button", { name: "Add", exact: true }).click();
     await page.getByRole("dialog", { name: "Passer · Ethan" }).waitFor();
     assert.equal(await page.locator("[data-testid=score-us]").evaluate((node) => node.textContent.trim()), "0");
     await page.getByRole("button", { name: "Passer Keegan", exact: true }).click();

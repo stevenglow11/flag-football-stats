@@ -1,4 +1,4 @@
-const CACHE = "flag-football-stats-v5";
+const CACHE = "flag-football-stats-v6";
 const ASSETS = [
   "./",
   "./index.html",

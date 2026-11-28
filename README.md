@@ -57,7 +57,7 @@ These add to the Brick Elite score:
 
 **Pass TD credits the quarterback and does not add points.** Tap Pass TD for the QB and Rec TD (or Rush TD) for the player who scored. The team gets 6, not 12.
 
-Rush, Rush TD, Rec, and Rec TD then ask for yards. Tap +5, +10, +15, +20, +30, or 0, or type a number such as 12 or -3. The play-by-play line shows it, for example `Keegan Rec +12 yds`. Undo removes the yards with the play. Games saved before yards existed count as 0.
+Rush, Rush TD, Rec, and Rec TD then ask for yards. Tap +5 through +45 in steps of 5, or 0, or type a number such as 12 or -3. The play-by-play line shows it, for example `Keegan Rec +12 yds`. Undo removes the yards with the play. Games saved before yards existed count as 0.
 
 1-Pt and 2-Pt ask who threw it, or Run / No passer. A 1-point conversion is 5 yards and a 2-point conversion is 10 yards, for the scorer and for the passer. A pass gives the scorer receiving yards and the passer the same number of passing yards. A run gives the scorer rushing yards. The team score still goes up only 1 or 2. Completions and passing touchdowns stay one tap. A catch asks who threw it and gives that passer the completion and the same passing yards. A receiving touchdown also gives the passer a passing touchdown, still only 6 team points. Tap Unknown if you did not see the quarterback. Tapping Comp or Pass TD again right after that catch does not count it twice. Older catches with no passer stay as they were.
 
